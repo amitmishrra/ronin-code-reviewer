@@ -1,0 +1,17 @@
+# Add to .gitlab-ci.yml — run the reviewer as a merge request pipeline job (no server needed).
+# CI/CD variables to set (masked): GITLAB_TOKEN (project access token, `api` scope, Reporter role or higher),
+# LLM_PROVIDER, LLM_MODEL, LLM_API_KEY (and LLM_BASE_URL for a self-hosted model).
+# CI_JOB_TOKEN can't post MR comments, so a project access token is required.
+ai-review:
+  image: node:22-alpine
+  stage: test
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_DRAFT != "true"
+  allow_failure: true
+  variables:
+    GITLAB_URL: $CI_SERVER_URL
+  script:
+    - apk add --no-cache git
+    - git clone --depth 1 https://gitlab.com/your-group/pr-review-agent.git /agent   # wherever you keep this project
+    - cd /agent && npm ci && npm run build
+    - node dist/cli.js review "$CI_MERGE_REQUEST_PROJECT_URL/-/merge_requests/$CI_MERGE_REQUEST_IID"

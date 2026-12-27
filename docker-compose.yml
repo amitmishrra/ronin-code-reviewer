@@ -1,0 +1,54 @@
+# Cloud model:        docker compose up -d
+# Local model:        docker compose --profile local-llm up -d
+#                     docker compose exec ollama ollama pull qwen2.5-coder:14b
+services:
+  review-agent:
+    build: .
+    env_file: .env
+    ports:
+      - "8080:8080"
+    # The image ships config.example.yaml as its config, driven by .env. Uncomment what you need:
+    #  - config.yaml: your own settings (ignore lists, team instructions)
+    #  - the GitHub App key; also set GITHUB_APP_PRIVATE_KEY=/app/ronin.private-key.pem in .env
+    volumes:
+      - ronin-data:/app/data          # hosted mode: installation settings (encrypted keys)
+    #   - ./config.yaml:/app/config.yaml:ro
+    #   - ./ronin.private-key.pem:/app/ronin.private-key.pem:ro
+    restart: unless-stopped
+    # Matches server.shutdown_timeout_seconds, so running reviews can finish on `docker compose down`.
+    stop_grace_period: 130s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  # Hosted mode storage, if you don't use a managed MongoDB (Atlas etc.):
+  #   docker compose --profile mongo up -d   and set MONGODB_URI=mongodb://mongo:27017/ronin
+  mongo:
+    image: mongo:8
+    profiles: ["mongo"]
+    volumes:
+      - mongo-data:/data/db
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama
+    profiles: ["local-llm"]
+    volumes:
+      - ollama:/root/.ollama
+    environment:
+      # Ollama's default context window is too small for diffs; this sets it for every model.
+      - OLLAMA_CONTEXT_LENGTH=32768
+    restart: unless-stopped
+    # NVIDIA GPU (needs nvidia-container-toolkit):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+volumes:
+  ronin-data:
+  mongo-data:
+  ollama:

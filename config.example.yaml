@@ -1,0 +1,107 @@
+# Copy to config.yaml. ${VAR} and ${VAR:-default} are read from the environment (or .env with Docker),
+# so secrets never need to live in this file.
+
+# ---------------------------------------------------------------------------
+# Model. Pick ONE block (uncomment it) or set the LLM_* variables in .env.
+# ---------------------------------------------------------------------------
+llm:
+  provider: ${LLM_PROVIDER:-ollama}          # ollama | lmstudio | vllm | llamacpp | openai | anthropic | gemini
+                                             # | openrouter | groq | deepseek | mistral | any name + base_url
+  model: ${LLM_MODEL:-qwen2.5-coder:14b}
+  base_url: ${LLM_BASE_URL}                  # optional; defaults per provider (ollama -> http://localhost:11434/v1)
+  api_key: ${LLM_API_KEY}                    # not needed for local servers
+  temperature: 0.1
+  max_tokens: 4096                           # max length of the model's reply
+  json_mode: true                            # ask for JSON output; turned off automatically if the server rejects it
+  timeout_seconds: 300                       # local models on CPU can be slow; raise if needed
+  # headers:                                 # extra HTTP headers, e.g. for a gateway or Azure
+  #   api-key: ${AZURE_OPENAI_KEY}
+
+# Examples:
+#   Local Ollama:       provider: ollama      model: qwen2.5-coder:14b
+#   Local LM Studio:    provider: lmstudio    model: <model id shown in LM Studio>
+#   Any OpenAI-compatible server on your network:
+#                       provider: custom      base_url: http://gpu-box:8000/v1   model: <name>
+#   OpenAI:             provider: openai      model: <model name>               api_key: ${OPENAI_API_KEY}
+#   Claude:             provider: anthropic   model: claude-sonnet-5-5           api_key: ${ANTHROPIC_API_KEY}
+#   Gemini:             provider: gemini      model: <model name>               api_key: ${GEMINI_API_KEY}
+#   Azure OpenAI:       provider: azure       base_url: https://<resource>.openai.azure.com/openai/v1
+#                       model: <deployment>   api_key: ${AZURE_OPENAI_KEY}
+
+# ---------------------------------------------------------------------------
+# Platforms. A platform is enabled when its token is set.
+# ---------------------------------------------------------------------------
+github:
+  # Option A (recommended): a GitHub App, so reviews come from the "Ronin" bot, not your account.
+  app_id: ${GITHUB_APP_ID}
+  private_key: ${GITHUB_APP_PRIVATE_KEY}               # path to the app's .pem file, or the PEM itself
+  # Option B: a personal access token (reviews are posted as you). Ignored when the app is set.
+  token: ${GITHUB_TOKEN}
+  api_url: ${GITHUB_API_URL:-https://api.github.com}   # GitHub Enterprise: https://<host>/api/v3
+  webhook_secret: ${GITHUB_WEBHOOK_SECRET}
+
+gitlab:
+  token: ${GITLAB_TOKEN}
+  url: ${GITLAB_URL:-https://gitlab.com}               # self-managed: https://gitlab.yourcompany.com
+  webhook_secret: ${GITLAB_WEBHOOK_SECRET}
+
+bitbucket:                                             # Bitbucket Cloud
+  token: ${BITBUCKET_TOKEN}
+  username: ${BITBUCKET_USERNAME}                      # Atlassian email for API tokens; leave empty for access tokens
+  api_url: https://api.bitbucket.org/2.0
+  webhook_secret: ${BITBUCKET_WEBHOOK_SECRET}
+
+# ---------------------------------------------------------------------------
+# When to review
+# ---------------------------------------------------------------------------
+triggers:
+  on_open: true                  # PR opened, reopened, or marked ready for review
+  on_push: ${REVIEW_ON_PUSH:-false}   # re-review on every new commit (can be noisy)
+  comment_command: /ronin        # comment this on a PR to (re)run a review; "" disables
+  skip_drafts: true
+
+# ---------------------------------------------------------------------------
+# What and how to review
+# ---------------------------------------------------------------------------
+review:
+  max_files: 50
+  max_chunk_chars: 60000         # diff size per model call (~15k tokens). Lower it for small-context local models.
+  max_comments: 25
+  min_severity: minor            # nit | minor | major | critical
+  # include: ["src/**", "*.go"]  # if set, only these files are reviewed
+  # ignore:                      # replaces the built-in list (lock files, minified, images, dist/, vendor/ ...)
+  #   - "*.lock"
+  #   - "**/generated/**"
+  # Your team's rules, added to every review prompt. Example:
+  # instructions: |
+  #   - We use Postgres; flag raw SQL string building.
+  #   - Public API changes need a CHANGELOG entry.
+  instructions: ${REVIEW_INSTRUCTIONS}
+
+server:
+  host: 0.0.0.0
+  port: ${PORT:-8080}
+  max_concurrent_reviews: 2      # keep low for a single local GPU
+  shutdown_timeout_seconds: 120  # on SIGTERM, let running reviews finish for up to this long
+
+# ---------------------------------------------------------------------------
+# Hosted mode: run Ronin as a public GitHub App. Each installation signs in on
+# the setup page and brings its own model and API key (stored encrypted).
+# ---------------------------------------------------------------------------
+hosted:
+  enabled: ${RONIN_HOSTED:-false}
+  public_url: ${RONIN_PUBLIC_URL}              # https://ronin.example.com (stable; not a temporary tunnel)
+  encryption_key: ${RONIN_ENCRYPTION_KEY}      # `node dist/cli.js keygen`. Losing it means every installer re-enters their key
+  mongodb_uri: ${MONGODB_URI}                  # mongodb+srv://user:pass@cluster/ronin (Atlas) or mongodb://host:27017/ronin
+  mongodb_database: ${MONGODB_DATABASE}        # optional; defaults to the database in the URI
+  data_dir: ${RONIN_DATA_DIR:-./data}          # used only when mongodb_uri is empty
+  oauth_client_id: ${GITHUB_CLIENT_ID}         # GitHub App → General → Client ID
+  oauth_client_secret: ${GITHUB_CLIENT_SECRET} # GitHub App → General → Generate a new client secret
+  # providers: [anthropic, openai, gemini, openrouter, groq, deepseek, mistral]
+
+# ---------------------------------------------------------------------------
+# Logging
+# ---------------------------------------------------------------------------
+logging:
+  level: ${LOG_LEVEL:-info}      # debug | info | warn | error
+  format: ${LOG_FORMAT:-auto}    # json | pretty | auto (json in production / when piped, pretty in a terminal)

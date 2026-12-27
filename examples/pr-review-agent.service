@@ -1,0 +1,29 @@
+# systemd unit for running directly on a Linux server or device (no Docker).
+#   sudo cp -r pr-review-agent /opt/ && cd /opt/pr-review-agent && npm ci && npm run build
+#   sudo cp examples/pr-review-agent.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now pr-review-agent
+#   journalctl -u pr-review-agent -f
+[Unit]
+Description=AI pull request review agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/pr-review-agent
+EnvironmentFile=/opt/pr-review-agent/.env
+Environment=NODE_ENV=production
+# journald adds its own timestamps; use LOG_FORMAT=json if you ship logs to a collector.
+Environment=LOG_FORMAT=pretty
+ExecStart=/usr/bin/node --enable-source-maps dist/cli.js serve
+Restart=on-failure
+RestartSec=5
+# Running reviews get up to server.shutdown_timeout_seconds to finish on stop/restart.
+TimeoutStopSec=130
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

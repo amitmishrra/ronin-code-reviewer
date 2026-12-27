@@ -1,0 +1,32 @@
+# .github/workflows/ai-review.yml — run the reviewer inside GitHub Actions (no server needed).
+# Needs a cloud model or a model server the runner can reach (self-hosted runners can use a local Ollama).
+name: AI review
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: your-org/pr-review-agent   # wherever you keep this project
+          path: agent
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm run build
+        working-directory: agent
+      - run: node dist/cli.js review "${{ github.event.pull_request.html_url }}"
+        working-directory: agent
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LLM_PROVIDER: anthropic                 # or openai, gemini, ollama + LLM_BASE_URL ...
+          LLM_MODEL: claude-sonnet-5-5
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}

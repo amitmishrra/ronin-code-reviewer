@@ -1,0 +1,14 @@
+# bitbucket-pipelines.yml — run the reviewer on every pull request (no server needed).
+# Repository variables to set (secured): BITBUCKET_TOKEN (repository access token with
+# "Pull requests: Write"), LLM_PROVIDER, LLM_MODEL, LLM_API_KEY.
+image: node:22
+
+pipelines:
+  pull-requests:
+    "**":
+      - step:
+          name: AI review
+          script:
+            - git clone --depth 1 https://bitbucket.org/your-workspace/pr-review-agent.git /tmp/agent   # wherever you keep this project
+            - cd /tmp/agent && npm ci && npm run build
+            - node dist/cli.js review "https://bitbucket.org/$BITBUCKET_REPO_FULL_NAME/pull-requests/$BITBUCKET_PR_ID"
